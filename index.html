@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Quiz — Primeiros Socorros (Game Edition)</title>
+<style>
+  :root{
+    --accent:#e53935;
+    --accent-dark:#b71c1c;
+    --card-bg: rgba(0,0,0,0.56);
+    --card-bg-light: rgba(255,255,255,0.96);
+    --text:#fff;
+    --text-dark:#0b0b0b;
+    --muted: rgba(255,255,255,0.85);
+    --shadow: 0 12px 40px rgba(0,0,0,0.45);
+    font-family: "Segoe UI", Roboto, Arial, sans-serif;
+  }
+
+  html,body{height:100%;margin:0;background:#071020;color:var(--text);-webkit-font-smoothing:antialiased;}
+  .container{max-width:980px;margin:0 auto;padding:18px;width:100%;box-sizing:border-box;position:relative;z-index:2;}
+
+  /* Animated background pattern + subtle parallax */
+  body::before{
+    content:"";
+    position:fixed;left:0;top:0;width:200%;height:200%;
+    background-image: radial-gradient(rgba(255,255,255,0.02) 1px, transparent 1px);
+    background-size: 60px 60px;
+    transform: translateZ(0);
+    z-index:0;
+    animation: bgPan 40s linear infinite;
+    opacity:0.9;
+    pointer-events:none;
+  }
+  @keyframes bgPan{from{transform:translateX(0);}to{transform:translateX(-600px);}}
+
+  /* Ambulance light overlay */
+  .sirene {
+    position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen;
+    background:linear-gradient(90deg, rgba(255,0,0,0.06), rgba(0,0,255,0.04), rgba(255,0,0,0.06));
+    animation: sirene 2s infinite;
+    z-index:1;
+  }
+  @keyframes sirene{
+    0%{filter:hue-rotate(0deg);opacity:0.25}
+    50%{filter:hue-rotate(60deg);opacity:0.55}
+    100%{filter:hue-rotate(0deg);opacity:0.25}
+  }
+
+  /* Card and UI */
+  .header{display:flex;gap:12px;align-items:center;z-index:2;position:relative}
+  .logo{
+    width:72px;height:72px;border-radius:12px;
+    background:linear-gradient(180deg,#fff,#ffecec);
+    display:flex;align-items:center;justify-content:center;
+    font-weight:900;font-size:26px;color:#c62828;border:3px solid rgba(255,255,255,0.7);
+    box-shadow:0 10px 30px rgba(0,0,0,0.45);
+  }
+  .card{background:var(--card-bg);padding:16px;border-radius:14px;backdrop-filter:blur(6px);box-shadow:var(--shadow);margin-top:16px;position:relative;z-index:2;}
+  .controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  input[type="text"],select{padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:var(--text);font-size:15px}
+  button{transition:transform .12s cubic-bezier(.2,.9,.3,1), box-shadow .12s ease;}
+  button:active{transform:scale(0.98)}
+  button.primary{background:var(--accent);border:none;padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:700;color:#fff;box-shadow:0 6px var(--accent-dark)}
+  button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.12);padding:10px 12px;border-radius:8px;color:var(--muted);cursor:pointer}
+
+  .meta{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .progress{height:10px;background:rgba(255,255,255,0.06);border-radius:8px;overflow:hidden;flex:1;margin:0 8px}
+  .progress i{height:100%;width:0%;background:linear-gradient(90deg,#ffb03b,#ffd76a);display:block;transition:width 0.6s linear}
+
+  .question{font-size:20px;margin-top:14px}
+  .choices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  @media(max-width:700px){.choices{grid-template-columns:1fr}}
+  .choice{background:rgba(255,255,255,0.06);padding:14px;border-radius:10px;min-height:60px;display:flex;align-items:center;cursor:pointer;border:1px solid transparent;transition:transform .14s ease, box-shadow .14s ease}
+  .choice:hover{transform:translateY(-6px)}
+  .choice.disabled{pointer-events:none;opacity:0.6}
+  .choice.correct{background:rgba(34,197,94,0.22);border-color:rgba(34,197,94,0.4)}
+  .choice.wrong{background:rgba(239,68,68,0.18);border-color:rgba(239,68,68,0.45)}
+
+  .explain{margin-top:12px;background:rgba(255,255,255,0.04);padding:12px;border-radius:8px;color:var(--muted)}
+  .footer{margin-top:16px;text-align:center;color:rgba(255,255,255,0.8)}
+
+  /* Screens */
+  .screen{display:none;opacity:0;transform:translateY(8px);transition:opacity .36s ease, transform .36s ease}
+  .screen.show{display:block;opacity:1;transform:translateY(0)}
+
+  /* Certificate style */
+  .certificate{
+    background:linear-gradient(180deg,#fff,#fff);color:#111;padding:22px;border-radius:12px;
+    width:100%;max-width:760px;margin:18px auto;text-align:center;border:6px solid rgba(197,22,22,0.9);box-shadow:0 20px 60px rgba(0,0,0,0.45)
+  }
+  .cert-name{color:var(--accent);font-size:28px;font-weight:800;margin:6px 0}
+  .cert-small{color:#333;font-size:14px;margin-top:8px}
+
+  /* confetti items (absolute) */
+  .confetti{position:fixed;width:10px;height:14px;opacity:0;z-index:9999;pointer-events:none;border-radius:2px;transform:translateY(-50px) rotate(0deg)}
+
+  /* small helpers */
+  .center{display:flex;align-items:center;justify-content:center}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+  <div class="sirene" aria-hidden="true"></div>
+
+  <div class="container">
+    <!-- LOBBY -->
+    <div id="lobby" class="card screen show">
+      <div class="header">
+        <div class="logo">⛑</div>
+        <div>
+          <div style="font-size:20px;font-weight:700">Quiz — Primeiros Socorros (Game Edition)</div>
+          <div style="font-size:13px;color:var(--muted)">3 níveis · 10 perguntas por nível · Temporizador 15s</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <label>Nome</label>
+        <input id="playerName" type="text" value="Player" maxlength="30">
+        <label>Nível inicial</label>
+        <select id="levelSelect">
+          <option value="easy">Básico</option>
+          <option value="medium">Intermediário</option>
+          <option value="hard">Avançado</option>
+        </select>
+        <label class="small">Modo treino</label>
+        <input id="noTimeMode" type="checkbox" title="Desative o timer para treinar">
+        <button id="startBtn" class="primary">Jogar</button>
+        <button id="rankBtn" class="ghost">Ranking</button>
+      </div>
+
+      <div style="margin-top:12px;color:var(--muted);font-size:13px">
+        Use som para melhor experiência. Clique na página para autorizar áudio caso seja necessário.
+      </div>
+    </div>
+
+    <!-- QUIZ -->
+    <div id="quizArea" class="card screen" style="display:none">
+      <div class="meta">
+        <div>
+          <div class="small">Pontuação: <strong id="score">0</strong></div>
+          <div style="font-size:13px;color:var(--muted)">Pergunta <span id="qIndex">0</span>/10 (nível <span id="levelLabel">Básico</span>)</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;width:100%;max-width:420px;">
+          <div style="font-size:14px">Tempo</div>
+          <div class="progress"><i id="progressBar"></i></div>
+          <div id="timeLeft" style="min-width:44px;text-align:right">15s</div>
+        </div>
+      </div>
+
+      <div class="question" id="questionText">...</div>
+      <div class="choices" id="choicesContainer"></div>
+
+      <div class="explain hidden" id="explainBox"></div>
+
+      <div style="display:flex;gap:10px;margin-top:12px">
+        <button id="nextBtn" class="ghost" style="display:none">Próxima</button>
+        <button id="quitBtn" class="ghost">Sair</button>
+      </div>
+    </div>
+
+    <!-- END -->
+    <div id="endArea" class="card screen" style="display:none">
+      <div class="center" style="flex-direction:column">
+        <h2 style="margin:6px 0;color:var(--accent)">Parabéns — Herói dos Primeiros Socorros 🏆</h2>
+        <div class="certificate" id="certCard">
+          <div style="font-size:14px;color:#555">CERTIFICADO</div>
+          <div style="font-size:22px;font-weight:700;margin-top:8px">Reconhecimento de Participação</div>
+          <div class="cert-name" id="certName">Nome do Jogador</div>
+          <div class="cert-small">Por concluir o Quiz de Primeiros Socorros</div>
+          <div style="margin-top:14px;color:#333">Pontuação final: <strong id="finalScore">0</strong></div>
+        </div>
+
+        <div style="display:flex;gap:10px;margin-top:12px">
+          <button id="downloadCert" class="primary">Baixar Certificado</button>
+          <button id="playAgain" class="ghost">Jogar novamente</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RANKING -->
+    <div id="rankingModal" class="card screen" style="display:none">
+      <h3>Ranking — Top 5</h3>
+      <ol id="rankingList"></ol>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button id="closeRank" class="ghost">Voltar</button>
+        <button id="resetRank" class="ghost">Resetar Ranking</button>
+      </div>
+    </div>
+
+    <div class="footer">Desenvolvido — Conteúdo educativo de primeiros socorros</div>
+  </div>
+
+  <!-- confetti container (DOM will hold pieces) -->
+  <div id="confettiRoot"></div>
+
+<script>
+/* ============================
+   Dados: perguntas 10 por nível
+   ============================ */
+
+/* Nível fácil (Básico) - 10 perguntas */
+const easy = [
+  {q:"O que significa PLS (posição lateral de segurança)?",choices:["Posição Lateral de Segurança","Proteção Local Sanitária","Pausa Leve de Socorro"],a:0,explain:"PLS evita aspiração de vômito/obstrução das vias aéreas."},
+  {q:"Qual o número do SAMU no Brasil?",choices:["190","192","193"],a:1,explain:"SAMU = 192."},
+  {q:"Ao encontrar uma cena perigosa (fogo/fiação exposta), a primeira ação é:",choices:["Entrar rápido para socorrer","Avaliar e garantir sua segurança","Chamar imprensa"],a:1,explain:"Proteja-se antes de socorrer."},
+  {q:"Sangramento intenso, ação imediata:",choices:["Aplicar pressão direta","Lavar com água imediatamente","Deixar a vítima sentar"],a:0,explain:"Pressão direta é essencial para controlar sangramento."},
+  {q:"Ao desmaiar, a posição recomendada para a vítima é:",choices:["Deitar e elevar as pernas","Sentar com cabeça baixa","De pé apoiada"],a:0,explain:"Elevar pernas melhora retorno venoso."},
+  {q:"Em queimadura leve, o que fazer primeiro?",choices:["Lavar com água corrente por 10 minutos","Passar pasta de dente","Estourar bolhas"],a:0,explain:"Água corrente reduz calor e dano."},
+  {q:"EPI significa:",choices:["Equipamento de Proteção Individual","Equipe de Prevenção Integrada","Estudo de Prevenção Interna"],a:0,explain:"EPI protege o trabalhador."},
+  {q:"Engasgo em adulto consciente com tosse: o que fazer?",choices:["Incentivar a tosse","Aplicar manobra de Heimlich imediatamente","Deitar a pessoa"],a:0,explain:"Se tosse, a pessoa pode expulsar o objeto sozinha."},
+  {q:"Objetos perfurantes na vítima: o que fazer?",choices:["Não remover o objeto","Puxar o objeto com força","Cortar o objeto"],a:0,explain:"Remover pode aumentar hemorragia; imobilize e acione emergência."},
+  {q:"Ao avaliar respiração, você deve:",choices:["Observar, ouvir e sentir","Abrir braço e olhar relógio","Apertar as pernas"],a:0,explain:"Observar, ouvir e sentir presença de respiração."}
+];
+
+/* Nível médio (Intermediário) - 10 perguntas */
+const medium = [
+  {q:"Qual a profundidade ideal da compressão em RCP adulto?",choices:["5–6 cm","2 cm","8–10 cm"],a:0,explain:"Compressões entre 5 e 6 cm ajudam na circulação."},
+  {q:"Frequência adequada de compressões na RCP:",choices:["100–120 por minuto","60 por minuto","200 por minuto"],a:0,explain:"A frequência ideal é entre 100 e 120/min."},
+  {q:"Torniquete: quando usar?",choices:["Somente quando há hemorragia incontrolável","Sempre que houver corte","Nunca usar"],a:0,explain:"Torniquete é medida extrema quando pressão direta falha."},
+  {q:"Em suspeita de AVC, qual protocolo ajuda identificar sinais rapidamente?",choices:["FAST (Face, Arm, Speech, Time)","ABCDE","RCP"],a:0,explain:"FAST ajuda identificar sinais de AVC."},
+  {q:"Ao lidar com hipotermia, qual ação é adequada?",choices:["Aquecimento gradual","Banho quente imediato","Exercícios vigorosos"],a:0,explain:"Aquecimento gradual é seguro."},
+  {q:"Qual documento registra um acidente de trabalho no Brasil?",choices:["CAT (Comunicação de Acidente do Trabalho)","LTCAT","PPRA"],a:0,explain:"CAT deve ser emitida para acidentes de trabalho."},
+  {q:"Fratura com deformidade aparente: o melhor é:",choices:["Imobilizar e acionar emergência","Tentar realinhar sem técnica","Aplicar calor intenso"],a:0,explain:"Imobilização evita agravar lesão."},
+  {q:"Em convulsão, o que NÃO deve ser feito?",choices:["Colocar objeto na boca da vítima","Proteger cabeça","Afastar objetos perigosos"],a:0,explain:"Nunca coloque objetos na boca; pode ferir."},
+  {q:"Em queimadura com roupa aderida, o correto é:",choices:["Não remover roupa aderida e acionar socorro","Remover à força a roupa","Aplicar gelo direto"],a:0,explain:"Remover roupas aderidas pode piorar feridas."},
+  {q:"O que é um EPI?",choices:["Equipamento utilizado para proteger o trabalhador","Documento legal","Nome de um plano"],a:0,explain:"EPIs protegem contra riscos específicos."}
+];
+
+/* Nível difícil (Avançado) - 10 perguntas SOBRE PRIMEIROS SOCORROS (ATUALIZADO) */
+const hard = [
+  {q:"Hemorragia arterial (jato pulsátil) exige inicialmente:",choices:["Aplicar pressão direta e elevar membro","Lavar com água","Massagem no local"],a:0,explain:"Pressão direta é prioritária; torniquete se necessário e treinado."},
+  {q:"Se houver amputação de membro, o que fazer com o segmento amputado?",choices:["Envolver em gaze, colocar em saco e manter refrigerado","Colocar direto no gelo","Descartar"],a:0,explain:"Preservar o segmento adequadamente pode ajudar na reimplante."},
+  {q:"Em queimadura elétrica, qual risco imediato deve-se considerar?",choices:["Parada cardíaca e arritmias","Só dor local","Somente queimadura superficial"],a:0,explain:"Correntes elétricas podem causar arritmias; monitorar e acionar emergência."},
+  {q:"Paciente inconsciente e respira: qual a posição indicada?",choices:["Posição lateral de segurança (PLS)","Sentar apoiado","Deitar de bruços"],a:0,explain:"PLS mantém vias aéreas pérvias e evita aspiração."},
+  {q:"Suspeita de lesão cervical em vítima traumática: o que fazer?",choices:["Conter movimentação da cabeça e pescoço até equipe especializada","Virar imediatamente","Sentar a vítima"],a:0,explain:"Imobilização cervical previne dano medular."},
+  {q:"Em caso de envenenamento por ingestão, a ação imediata é:",choices:["Contactar centro de toxicologia/serviço de emergência e não induzir vômito sem orientação","Forçar vômito em casa","Dar leite sem orientação"],a:0,explain:"Induzir vômito pode ser perigoso; buscar orientação especializada."},
+  {q:"Quando usar um torniquete em hemorragia?",choices:["Quando hemorragia não controlada por pressão direta e risco de morte","Sempre em cortes","Nunca usar"],a:0,explain:"Torniquete é medida extrema para salvar vida quando pressão falha."},
+  {q:"Durante parada cardiorrespiratória, a relação compressões/ventilações (BLS adulto) é:",choices:["30 compressões : 2 ventilações","15:2","100:1"],a:0,explain:"Sequência 30:2 quando há ventilação disponível."},
+  {q:"Sinais de choque hipovolêmico incluem:",choices:["Pele fria, sudorese, palidez e taquicardia","Pele quente e rubor","Garganta inflamada"],a:0,explain:"Esses sinais indicam perfusão inadequada; acionar socorro."},
+  {q:"Em presença de objeto perfurante cravado, a conduta é:",choices:["Não remover; imobilizar o objeto e controlar sangramento ao redor","Puxar imediatamente para fora","Cortar o objeto com as mãos"],a:0,explain:"Remover objeto pode aumentar sangramento; estabilize e transporte."}
+];
+
+/* ============================
+   Estado do jogo
+   ============================ */
+let state = {
+  level: "easy",     // 'easy' / 'medium' / 'hard' - which pool is used
+  pool: [],          // current 10-question pool
+  index: 0,
+  score: 0,
+  timer: null,
+  timeLeft: 15,
+  player: "Player",
+  multiplier: 1,
+  noTime: false
+};
+
+function $(id){ return document.getElementById(id); }
+function shuffle(a){ return a.slice().sort(()=>Math.random()-0.5); }
+
+/* ============================
+   WebAudio: beeps e sirene
+   ============================ */
+let audioCtx = null;
+let sirenOsc = null;
+let sirenGain = null;
+let musicOn = false;
+
+function ensureAudio(){
+  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+
+function beep(freq=440, dur=120, type='sine', vol=0.06){
+  ensureAudio();
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  g.gain.value = vol;
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start();
+  setTimeout(()=>{ try{ o.stop(); } catch(e){} }, dur);
+}
+
+function playCorrect(){
+  beep(880,140,'sine',0.08);
+  setTimeout(()=>beep(1040,110,'sine',0.07),120);
+}
+function playWrong(){
+  beep(220,260,'square',0.09);
+}
+function startSiren(){
+  ensureAudio();
+  if(sirenOsc) return;
+  sirenOsc = audioCtx.createOscillator();
+  sirenGain = audioCtx.createGain();
+  sirenOsc.type = 'sawtooth';
+  // modulate frequency for siren effect
+  const lfo = audioCtx.createOscillator();
+  const lfoGain = audioCtx.createGain();
+  lfo.frequency.value = 1.5; // siren sweep speed
+  lfoGain.gain.value = 120;
+  lfo.connect(lfoGain);
+  lfoGain.connect(sirenOsc.frequency);
+  sirenOsc.frequency.value = 400;
+  sirenGain.gain.value = 0.02;
+  sirenOsc.connect(sirenGain); sirenGain.connect(audioCtx.destination);
+  lfo.start();
+  sirenOsc.start();
+  musicOn = true;
+}
+function stopSiren(){
+  try{ if(sirenOsc) { sirenOsc.stop(); sirenOsc.disconnect(); sirenOsc=null; } }catch(e){}
+  try{ if(sirenGain){ sirenGain.disconnect(); sirenGain=null; } }catch(e){}
+  musicOn = false;
+}
+
+/* ============================
+   Confetti
+   ============================ */
+function burstConfetti(){
+  const root = document.getElementById('confettiRoot');
+  const colors = ['#f44336','#ffeb3b','#4caf50','#2196f3','#ff9800'];
+  const num = 60;
+  for(let i=0;i<num;i++){
+    const el = document.createElement('div');
+    el.className = 'confetti';
+    el.style.left = (Math.random()*100) + 'vw';
+    el.style.top = '-5vh';
+    el.style.background = colors[Math.floor(Math.random()*colors.length)];
+    el.style.width = (6+Math.random()*10)+'px';
+    el.style.height = (8+Math.random()*14)+'px';
+    el.style.transform = `rotate(${Math.random()*360}deg)`;
+    const dur = 2000 + Math.random()*2000;
+    el.style.transition = `transform ${dur}ms linear, top ${dur}ms linear, opacity ${dur}ms linear`;
+    root.appendChild(el);
+    // animate
+    requestAnimationFrame(()=> {
+      el.style.top = (110 + Math.random()*30) + 'vh';
+      el.style.transform = `translateY(${300+Math.random()*400}px) rotate(${Math.random()*720}deg)`;
+      el.style.opacity = 0;
+    });
+    setTimeout(()=> el.remove(), dur + 350);
+  }
+}
+
+/* ============================
+   Ranking (localStorage)
+   ============================ */
+const RANK_KEY = 'ps_quiz_rank_v2';
+function loadRank(){ try{ return JSON.parse(localStorage.getItem(RANK_KEY))||[] }catch(e){return[]} }
+function saveRank(v){ localStorage.setItem(RANK_KEY, JSON.stringify(v)); }
+
+/* ============================
+   Game flow
+   ============================ */
+document.addEventListener('DOMContentLoaded', ()=> {
+  // elements
+  const rankBtn = $('rankBtn');
+  const closeRank = $('closeRank');
+  const resetRank = $('resetRank');
+  const startBtn = $('startBtn');
+  const nextBtn = $('nextBtn');
+  const quitBtn = $('quitBtn');
+  const playAgain = $('playAgain');
+  const downloadCert = $('downloadCert');
+  const levelLabel = $('levelLabel');
+  // events
+  rankBtn.onclick = showRanking;
+  closeRank.onclick = ()=> showScreen('lobby');
+  resetRank.onclick = ()=> { if(confirm('Resetar ranking?')){ localStorage.removeItem(RANK_KEY); alert('Ranking apagado.'); } };
+  startBtn.onclick = ()=> {
+    state.player = $('playerName').value.trim() || 'Player';
+    state.noTime = !!$('noTimeMode').checked;
+    startGame( $('levelSelect').value );
+  };
+  quitBtn.onclick = ()=> { stopTimer(); showScreen('lobby'); };
+  nextBtn.onclick = ()=> {
+    state.index++;
+    if(state.index >= state.pool.length) endGame();
+    else showQuestion();
+  };
+  playAgain.onclick = ()=> { showScreen('lobby'); };
+  downloadCert.onclick = ()=> downloadCertificateImage();
+
+  // resume audio on first user interaction (browsers require user gesture)
+  document.body.addEventListener('click', ()=> {
+    if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    if(!musicOn) startSiren(); // start ambient siren by default
+  }, {once:true});
+});
+
+/* prepare pool based on level */
+function startGame(level){
+  state.level = level;
+  state.index = 0;
+  state.score = 0;
+  $('score').textContent = '0';
+  $('qIndex').textContent = '0';
+  // multiplier
+  state.multiplier = level === 'easy' ? 1 : level === 'medium' ? 1.5 : 2;
+  // select pool and shuffle and slice 10
+  const pool = level === 'easy' ? easy : level === 'medium' ? medium : hard;
+  state.pool = shuffle(pool).slice(0,10).map(q=> {
+    // clone to prevent mutation
+    const copy = { q:q.q, choices: q.choices.slice(), a:q.a, explain:q.explain || '' };
+    // ensure 4 choices: if missing, generate alternatives smartly
+    while(copy.choices.length < 4){
+      copy.choices.push( gerarAlternativa(copy) );
+    }
+    // shuffle choices and compute shuffled correct index
+    const opts = copy.choices.map((t,idx)=>({t,idx}));
+    const sh = shuffle(opts);
+    copy.shuffled = sh.map(s=>s.t);
+    copy.shuffledCorrect = sh.findIndex(s=>s.idx === copy.a);
+    return copy;
+  });
+  // show quiz area
+  showScreen('quizArea');
+  // update level label text
+  $('levelLabel').textContent = state.level === 'easy' ? 'Básico' : state.level === 'medium' ? 'Intermediário' : 'Avançado';
+  playStartSound();
+  showQuestion();
+}
+
+/* smart alternative generator (for robustness) */
+function gerarAlternativa(qObj){
+  const modelo = ["Nenhuma das anteriores","Medida não aplicável","Procedimento não técnico","Ação contrária à segurança"];
+  try{
+    const text = qObj.q + ' ' + (qObj.choices && qObj.choices[0] ? qObj.choices[0] : '');
+    const words = text.toLowerCase().replace(/[^a-z0-9áâãàéêíóôõúç ]/g,'').split(/\s+/).filter(w=>w.length>3);
+    const pick = words[Math.floor(Math.random()*words.length)] || 'essencial';
+    const templates = [`${pick} incorreto`,`Medida relacionada a ${pick}`,'Procedimento administrativo'];
+    const pool = modelo.concat(templates);
+    let candidate = pool[Math.floor(Math.random()*pool.length)];
+    let attempts = 0;
+    while(qObj.choices && qObj.choices.includes(candidate) && attempts < 8){
+      candidate = pool[Math.floor(Math.random()*pool.length)];
+      attempts++;
+    }
+    return candidate;
+  }catch(e){
+    return modelo[Math.floor(Math.random()*modelo.length)];
+  }
+}
+
+/* show question */
+function showQuestion(){
+  const q = state.pool[state.index];
+  $('qIndex').textContent = state.index + 1;
+  $('questionText').textContent = q.q;
+  const cont = $('choicesContainer');
+  cont.innerHTML = '';
+  q.shuffled.forEach((text,i)=>{
+    const div = document.createElement('div');
+    div.className = 'choice';
+    div.dataset.i = i;
+    div.innerHTML = `<strong>${String.fromCharCode(65+i)})</strong>&nbsp; ${text}`;
+    div.onclick = onChoice;
+    cont.appendChild(div);
+  });
+  // timer
+  if(state.noTime){
+    stopTimer();
+    $('timeLeft').textContent = '—';
+    $('progressBar').style.width = '0%';
+  } else {
+    state.timeLeft = 15;
+    updateTimerUI();
+    startTimer();
+  }
+  $('explainBox').classList.add('hidden');
+  $('explainBox').textContent = '';
+  $('nextBtn').style.display = 'none';
+}
+
+/* timer functions */
+function startTimer(){
+  stopTimer();
+  state.timer = setInterval(()=> {
+    state.timeLeft--;
+    updateTimerUI();
+    if(state.timeLeft <= 0){
+      stopTimer();
+      playWrong();
+      reveal(null,'timeout');
+    }
+  }, 1000);
+}
+function stopTimer(){ if(state.timer){ clearInterval(state.timer); state.timer = null; } }
+function updateTimerUI(){ $('timeLeft').textContent = (state.noTime ? '—' : state.timeLeft + 's'); $('progressBar').style.width = (state.noTime ? '0%' : (state.timeLeft/15*100) + '%'); }
+
+/* handle choice click */
+function onChoice(e){
+  // ignore if already timed out
+  if(!state.noTime && state.timeLeft <= 0) return;
+  stopTimer();
+  const idx = Number(e.currentTarget.dataset.i);
+  reveal(idx,'choice');
+}
+
+/* reveal logic */
+function reveal(chosen, mode){
+  const q = state.pool[state.index];
+  const correct = q.shuffledCorrect;
+  const nodes = document.querySelectorAll('.choice');
+  nodes.forEach(n=> n.classList.add('disabled'));
+  nodes.forEach((n,i)=>{
+    if(i === correct) n.classList.add('correct');
+    if(mode === 'choice' && i === chosen && chosen !== correct) n.classList.add('wrong');
+  });
+
+  const ex = $('explainBox');
+  if(mode === 'choice' && chosen === correct){
+    const pts = Math.round(10 * state.multiplier);
+    state.score += pts;
+    $('score').textContent = state.score;
+    playCorrect();
+    ex.textContent = `Correto! +${pts} pts — ${q.explain || ''}`;
+  } else if(mode === 'timeout'){
+    ex.textContent = `Tempo esgotado! Resposta: ${String.fromCharCode(65+correct)}. ${q.explain || ''}`;
+  } else {
+    playWrong();
+    ex.textContent = `Errado. Resposta: ${String.fromCharCode(65+correct)}. ${q.explain || ''}`;
+  }
+  ex.classList.remove('hidden');
+  $('nextBtn').style.display = 'inline-block';
+}
+
+/* end game */
+function endGame(){
+  stopTimer();
+  // hide quiz show end
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('show'));
+  $('quizArea').style.display = 'none';
+  setTimeout(()=> {
+    $('quizArea').classList.remove('show');
+    $('endArea').style.display = 'block';
+    setTimeout(()=> $('endArea').classList.add('show'), 10);
+    $('finalScore').textContent = state.score;
+    $('certName').textContent = state.player;
+    saveRanking();
+    // celebration
+    burstConfetti();
+    // stop siren sound and play short victory melody
+    stopSiren();
+    playVictoryTune();
+  }, 260);
+}
+
+/* ranking helpers */
+function saveRanking(){
+  const list = loadRank();
+  list.push({name:state.player, score: state.score, when: Date.now()});
+  list.sort((a,b) => b.score - a.score);
+  saveRank(list.slice(0,5));
+}
+
+/* show ranking */
+function showRanking(){
+  const list = loadRank();
+  const box = $('rankingList'); box.innerHTML = '';
+  if(!list.length) { box.innerHTML = '<li>Nenhum registro</li>'; }
+  else {
+    list.forEach((r,i)=>{
+      const li = document.createElement('li');
+      li.textContent = `${i+1}) ${r.name} — ${r.score} pts — ${new Date(r.when).toLocaleDateString()}`;
+      box.appendChild(li);
+    });
+  }
+  showScreen('rankingModal');
+}
+
+/* utility: show screen by id */
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>{ s.classList.remove('show'); s.style.display='none'; });
+  // small delay to allow transitions
+  const el = $(id);
+  el.style.display = 'block';
+  setTimeout(()=> el.classList.add('show'), 10);
+}
+
+/* sound helpers */
+function playStartSound(){
+  beep(660,70,'sine',0.06);
+  setTimeout(()=>beep(880,60,'sine',0.06),90);
+  setTimeout(()=>beep(990,50,'sine',0.06),160);
+}
+function playVictoryTune(){
+  const seq = [420,540,660,840];
+  seq.forEach((f,i)=> setTimeout(()=>beep(f,120,'sine',0.06), i*140));
+}
+
+/* download certificate: render cert card to canvas and download */
+function downloadCertificateImage(){
+  // create canvas sized to certificate element
+  const certEl = $('certCard');
+  const rect = certEl.getBoundingClientRect();
+  const scale = 2; // higher res
+  const canvas = document.createElement('canvas');
+  canvas.width = rect.width * scale;
+  canvas.height = rect.height * scale;
+  const ctx = canvas.getContext('2d');
+  // white background
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0,0,canvas.width, canvas.height);
+  // draw border
+  ctx.strokeStyle = 'rgba(197,22,22,0.95)';
+  ctx.lineWidth = 12 * scale;
+  roundRect(ctx, 10*scale, 10*scale, canvas.width - 20*scale, canvas.height - 20*scale, 18*scale);
+  ctx.stroke();
+  // text
+  ctx.fillStyle = '#222';
+  ctx.font = `${20*scale}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('CERTIFICADO', canvas.width/2, 70*scale);
+  ctx.font = `${28*scale}px sans-serif`;
+  ctx.fillText('Herói dos Primeiros Socorros', canvas.width/2, 120*scale);
+  ctx.font = `${24*scale}px sans-serif`;
+  ctx.fillStyle = '#c62828';
+  ctx.fillText(state.player, canvas.width/2, 190*scale);
+  ctx.fillStyle = '#333';
+  ctx.font = `${16*scale}px sans-serif`;
+  ctx.fillText(`Concluiu o Quiz de Primeiros Socorros com ${state.score} pontos`, canvas.width/2, 230*scale);
+  // footer date
+  const date = new Date().toLocaleDateString();
+  ctx.fillStyle = '#444';
+  ctx.font = `${14*scale}px sans-serif`;
+  ctx.fillText(`Emitido em ${date}`, canvas.width/2, canvas.height - 60*scale);
+  // export
+  const link = document.createElement('a');
+  link.download = `${state.player.replace(/\s+/g,'_')}_certificado.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+/* save/load ranking utilities */
+function loadRank(){ try{ return JSON.parse(localStorage.getItem(RANK_KEY)) || []; } catch(e){ return []; } }
+function saveRank(list){ localStorage.setItem(RANK_KEY, JSON.stringify(list)); }
+
+/* ---------------------------
+   Small UI hookups for earlier buttons
+   --------------------------- */
+document.addEventListener('click', (ev)=>{
+  // handle lobby/quiz transitions for originally referenced ids
+  if(ev.target && ev.target.id === 'rankBtn'){ showRanking(); }
+  if(ev.target && ev.target.id === 'closeRank'){ showScreen('lobby'); }
+  if(ev.target && ev.target.id === 'resetRank'){ if(confirm('Resetar ranking?')){ localStorage.removeItem(RANK_KEY); alert('Ranking apagado.'); } }
+});
+
+/* ============================
+   Keyboard accessibility and small helpers
+   ============================ */
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'Escape') showScreen('lobby');
+});
+
+/* ensure initial display */
+showScreen('lobby');
+
+/* End of script */
+</script>
+</body>
+</html>
